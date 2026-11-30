@@ -1,4 +1,5 @@
 import { normalizeAuthorColorOverrides, type AuthorColorOverrides } from "./author-color";
+import { normalizeMentionNames } from "./mentions";
 
 export const SETTINGS_VERSION = 1;
 
@@ -18,6 +19,7 @@ export interface CommentsSettings {
   resolveBehavior: ResolveBehavior;
   sidebarSortOrder: SidebarSortOrder;
   submitShortcut: SubmitShortcut;
+  mentionNames: string;
   timestampDisplay: TimestampDisplay;
   confirmDestructiveActions: boolean;
   showReadingViewIndicator: boolean;
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: CommentsSettings = {
   resolveBehavior: "remove",
   sidebarSortOrder: "document",
   submitShortcut: "enter",
+  mentionNames: "",
   timestampDisplay: "full",
   confirmDestructiveActions: true,
   showReadingViewIndicator: true,
@@ -131,6 +134,7 @@ export function parseCommentsSettings(value: unknown): ParsedCommentsSettings {
       ["enter", "mod-enter"] as const,
       DEFAULT_SETTINGS.submitShortcut
     ),
+    mentionNames: normalizeMentionNames(raw.mentionNames),
     timestampDisplay: enumSetting(
       raw.timestampDisplay,
       ["full", "compact", "relative", "hidden"] as const,

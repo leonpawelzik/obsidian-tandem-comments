@@ -200,6 +200,23 @@ export class CommentsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Mention names")
+      .setDesc(
+        "Comma-separated names suggested when you type @ in a comment. " +
+          "Use name|Label to show a different label in the list. Names cannot contain spaces."
+      )
+      .addText((text) => {
+        text
+          .setPlaceholder("alex, sam|Sam R.")
+          .setValue(this.plugin.settings.mentionNames)
+          .onChange((value) => this.plugin.updateSettings({ mentionNames: value }));
+        text.inputEl.name = "tandem-comments-mention-names";
+        text.inputEl.autocomplete = "off";
+        text.inputEl.spellcheck = false;
+        text.inputEl.setAttr("aria-label", "Mention names");
+      });
+
+    new Setting(containerEl)
       .setName("Timestamp display")
       .setDesc("Choose how timestamps appear in the sidebar. Copies and exports keep their full timestamps.")
       .addDropdown((dropdown) =>

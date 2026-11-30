@@ -417,6 +417,13 @@
   display: none;
 }
 
+.tc-mention-suggest {
+  position: fixed;
+  z-index: var(--layer-menu);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
 /* Live Preview: tandem-comments-Block-Widget vollständig ausblenden. */
 .tc-lp-hidden {
   display: none;

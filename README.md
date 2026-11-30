@@ -159,9 +159,13 @@ To teach your coding agent the format, open **Settings → Tandem Comments → A
 Settings are grouped into four sections and apply live:
 
 - **Identity & appearance:** display name for this device, highlight color and opacity, author name colors with per-author overrides
-- **Review workflow:** remove or keep resolved threads, show resolved by default, sidebar order (document position, newest or oldest activity), submit shortcut (Enter or Cmd/Ctrl+Enter), timestamp style (full, compact, relative, or hidden), confirmation before destructive actions
+- **Review workflow:** remove or keep resolved threads, show resolved by default, sidebar order (document position, newest or oldest activity), submit shortcut (Enter or Cmd/Ctrl+Enter), mention names, timestamp style (full, compact, relative, or hidden), confirmation before destructive actions
 - **Copy & export:** include the quote when copying, export scope (all threads, or open and orphaned only), export note name (`{{filename}}`, `{{date}}`), export folder
 - **Advanced & integrations:** Reading View pill, schema hints in the comment block, skill export for Claude Code and Codex
+
+### Mentions
+
+**Mention names** is a comma-separated list of names, empty by default. Once it is set, typing `@` at the start of a word in a comment, reply, edit or suggestion explanation opens a list of matching names. Arrow keys move the selection, Enter, Tab, a click or a tap inserts `@name`, and Escape closes the list without discarding the draft. Write `name|Label` to show a different label in the list, for example `sam|Sam R.`. Names cannot contain spaces. Mentions are plain text in the comment; nobody is notified.
 
 ## Why a block at the end of the file?
 
