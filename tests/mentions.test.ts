@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   filterMentions,
   findMentionQuery,
+  ignoredMentionNames,
   insertMention,
   normalizeMentionNames,
   parseMentionNames,
@@ -31,6 +32,17 @@ describe("mention names", () => {
   it("normalizes the stored list", () => {
     expect(normalizeMentionNames(" alex ,sam | Sam R,, Alex")).toBe("alex, sam|Sam R");
     expect(normalizeMentionNames("")).toBe("");
+  });
+});
+
+describe("ignoredMentionNames", () => {
+  it("lists each name with a space once, without the label", () => {
+    expect(ignoredMentionNames("alex, two words, sam|Sam R, @two words, a b|Label")).toEqual(["two words", "a b"]);
+  });
+
+  it("is empty when every name is usable", () => {
+    expect(ignoredMentionNames("alex, sam|Sam Reviewer, , @robin")).toEqual([]);
+    expect(ignoredMentionNames("")).toEqual([]);
   });
 });
 

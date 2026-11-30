@@ -28,6 +28,17 @@ export function parseMentionNames(raw: unknown): MentionName[] {
   return names;
 }
 
+/** Lists the names that parseMentionNames drops because they contain a space, for feedback in settings. */
+export function ignoredMentionNames(raw: string): string[] {
+  const ignored: string[] = [];
+  for (const entry of raw.split(",")) {
+    const bar = entry.indexOf("|");
+    const name = (bar === -1 ? entry : entry.slice(0, bar)).trim().replace(/^@/, "");
+    if (/\s/.test(name) && !ignored.includes(name)) ignored.push(name);
+  }
+  return ignored;
+}
+
 export function normalizeMentionNames(raw: unknown): string {
   return parseMentionNames(raw)
     .map((m) => (m.label === m.name ? m.name : `${m.name}|${m.label}`))

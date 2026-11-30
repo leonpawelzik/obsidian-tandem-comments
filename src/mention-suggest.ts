@@ -6,6 +6,9 @@ import {
   type MentionQuery,
 } from "./mentions";
 
+/** Longest list shown at once. Typing narrows it, so a long name list stays cheap to render. */
+const MAX_SUGGESTIONS = 50;
+
 /** @-mention list for comment textareas, built on Obsidian's suggestion classes. */
 export class MentionSuggest {
   private input: HTMLTextAreaElement | null = null;
@@ -14,6 +17,7 @@ export class MentionSuggest {
   private items: MentionName[] = [];
   private selected = 0;
   private pressing = false;
+  private stopFollowing: (() => void) | null = null;
 
   constructor(private names: () => MentionName[]) {}
 
@@ -40,6 +44,10 @@ export class MentionSuggest {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const step = e.key === "ArrowDown" ? 1 : -1;
       this.select((this.selected + step + this.items.length) % this.items.length);
+    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      // Cmd/Ctrl+Enter submits the comment, so the list steps aside instead of taking the key.
+      this.close();
+      return false;
     } else if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
       this.choose(this.selected);
     } else if (e.key === "Escape") {
@@ -53,6 +61,8 @@ export class MentionSuggest {
   }
 
   close(): void {
+    this.stopFollowing?.();
+    this.stopFollowing = null;
     this.containerEl?.remove();
     this.containerEl = null;
     this.input = null;
@@ -67,7 +77,7 @@ export class MentionSuggest {
   private update(input: HTMLTextAreaElement): void {
     const caret = input.selectionStart;
     const query = caret === input.selectionEnd ? findMentionQuery(input.value, caret) : null;
-    const items = query ? filterMentions(this.names(), query.query) : [];
+    const items = query ? filterMentions(this.names(), query.query).slice(0, MAX_SUGGESTIONS) : [];
     if (!query || !items.length) {
       if (this.input === input) this.close();
       return;
@@ -95,6 +105,16 @@ export class MentionSuggest {
       const hold = (e: Event): void => {
         e.preventDefault();
         this.pressing = true;
+        // A press that ends anywhere else never clicks the item, so release it there too.
+        const release = (): void => {
+          doc.removeEventListener("pointerup", release, true);
+          doc.removeEventListener("pointercancel", release, true);
+          doc.removeEventListener("mouseup", release, true);
+          this.pressing = false;
+        };
+        doc.addEventListener("pointerup", release, true);
+        doc.addEventListener("pointercancel", release, true);
+        doc.addEventListener("mouseup", release, true);
       };
       el.addEventListener("pointerdown", hold);
       el.addEventListener("mousedown", hold);
@@ -108,6 +128,30 @@ export class MentionSuggest {
     this.containerEl = container;
     this.select(this.selected);
     this.position(input, container);
+    this.follow(input, container);
+  }
+
+  /** Keeps the list on its textarea while the sidebar scrolls or the window resizes. */
+  private follow(input: HTMLTextAreaElement, container: HTMLElement): void {
+    this.stopFollowing?.();
+    const doc = input.ownerDocument;
+    const win = doc.defaultView ?? window;
+    const reposition = (e: Event): void => {
+      // The list scrolling its own items does not move the textarea.
+      if (e.target instanceof Node && container.contains(e.target)) return;
+      const rect = input.getBoundingClientRect();
+      const pane = input.closest(".tc-sidebar")?.getBoundingClientRect();
+      // Scrolled out of the sidebar: a list floating over other panes would point at nothing.
+      if (pane && (rect.bottom <= pane.top || rect.top >= pane.bottom)) this.close();
+      else this.position(input, container);
+    };
+    // Scroll events do not bubble, so listen in the capture phase.
+    doc.addEventListener("scroll", reposition, true);
+    win.addEventListener("resize", reposition);
+    this.stopFollowing = () => {
+      doc.removeEventListener("scroll", reposition, true);
+      win.removeEventListener("resize", reposition);
+    };
   }
 
   private position(input: HTMLTextAreaElement, container: HTMLElement): void {
