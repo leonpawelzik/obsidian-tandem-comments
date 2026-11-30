@@ -29,6 +29,7 @@ describe("settings model", () => {
       resolveBehavior: "keep",
       sidebarSortOrder: "newest",
       submitShortcut: "mod-enter",
+      mentionNames: "alex, sam|Sam R",
       timestampDisplay: "relative",
       confirmDestructiveActions: false,
       showReadingViewIndicator: false,
@@ -50,6 +51,7 @@ describe("settings model", () => {
       resolveBehavior: "keep",
       sidebarSortOrder: "newest",
       submitShortcut: "mod-enter",
+      mentionNames: "alex, sam|Sam R",
       timestampDisplay: "relative",
       confirmDestructiveActions: false,
       showReadingViewIndicator: false,
@@ -73,6 +75,7 @@ describe("settings model", () => {
       resolveBehavior: "archive",
       sidebarSortOrder: "random",
       submitShortcut: "space",
+      mentionNames: 42,
       timestampDisplay: "sometimes",
       confirmDestructiveActions: 0,
       showReadingViewIndicator: "yes",
@@ -112,6 +115,11 @@ describe("settings model", () => {
     });
 
     expect(result.settings.showResolvedByDefault).toBe(false);
+  });
+
+  it("normalizes mention names", () => {
+    expect(parseCommentsSettings({ mentionNames: " alex,, ALEX , sam | Sam R " }).settings.mentionNames)
+      .toBe("alex, sam|Sam R");
   });
 
   it("removes a duplicated Markdown extension from stored export templates", () => {

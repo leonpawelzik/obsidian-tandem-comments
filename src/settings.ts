@@ -15,6 +15,7 @@ import {
 } from "./author-color";
 import { renderExportFileName } from "./export";
 import type CommentsPlugin from "./main";
+import { ignoredMentionNames } from "./mentions";
 import {
   DEFAULT_SETTINGS,
   normalizeVaultFolderPath,
@@ -198,6 +199,38 @@ export class CommentsSettingTab extends PluginSettingTab {
             this.plugin.updateSettings({ submitShortcut: value === "mod-enter" ? "mod-enter" : "enter" })
           )
       );
+
+    const mentionRow = new Setting(containerEl)
+      .setName("Mention names")
+      .setDesc(
+        "Comma-separated names suggested when you type @ in a comment. " +
+          "Use name|Label to show a different label in the list. Names cannot contain spaces."
+      );
+    const mentionWarningEl = mentionRow.descEl.createDiv({
+      cls: "tc-setting-warning",
+      attr: { "aria-live": "polite" },
+    });
+    const renderMentionWarning = (value: string): void => {
+      const ignored = ignoredMentionNames(value);
+      mentionWarningEl.setText(
+        ignored.length
+          ? `Ignored because of a space: ${ignored.join(", ")}. Use name|Label for a label with spaces.`
+          : ""
+      );
+    };
+    mentionRow.addText((text) => {
+      text
+        .setPlaceholder("alex, sam|Sam R.")
+        .setValue(this.plugin.settings.mentionNames)
+        .onChange((value) => {
+          renderMentionWarning(value);
+          void this.plugin.updateSettings({ mentionNames: value });
+        });
+      text.inputEl.name = "tandem-comments-mention-names";
+      text.inputEl.autocomplete = "off";
+      text.inputEl.spellcheck = false;
+      text.inputEl.setAttr("aria-label", "Mention names");
+    });
 
     new Setting(containerEl)
       .setName("Timestamp display")

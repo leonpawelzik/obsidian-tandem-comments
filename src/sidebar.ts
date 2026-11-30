@@ -18,6 +18,8 @@ import { resolveAuthorColor, type AuthorColorOverrides } from "./author-color";
 import { confirmAction } from "./confirm-action";
 import { formatComment, formatTs } from "./export";
 import type CommentsPlugin from "./main";
+import { MentionSuggest } from "./mention-suggest";
+import { parseMentionNames } from "./mentions";
 import { shouldSubmitComment, sortSidebarComments } from "./sidebar-preferences";
 import { formatSidebarTimestamp } from "./timestamp";
 import {
@@ -118,11 +120,13 @@ export class CommentSidebar extends ItemView implements HoverParent {
   private cardContext = "";
   private renderedFile: TFile | null = null;
   private picked: TFile | null = null;
+  private mentions = new MentionSuggest(() => parseMentionNames(this.plugin.settings.mentionNames));
 
   async onClose(): Promise<void> {
     this.closed = true;
     this.renderVersion++;
     this.clearCards();
+    this.mentions.close();
   }
 
   private clearCards(): void {
@@ -299,6 +303,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
       while (cursor) { const next = cursor.nextSibling; live.removeChild(cursor); cursor = next; }
       live.scrollTop = prevScroll;
       this.focusExisting();
+      this.mentions.closeIfDetached();
     };
     if (!doc || !file) {
       this.clearCards();
@@ -431,7 +436,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
       },
     });
     window.setTimeout(() => input.focus(), 0);
+    this.mentions.attach(input);
     input.onkeydown = (e) => {
+      if (this.mentions.handleKey(e)) return;
       if (e.key === "Escape") {
         this.draft = null;
         void this.render();
@@ -521,7 +528,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
         submit();
       }
     };
+    this.mentions.attach(note);
     note.onkeydown = (e) => {
+      if (this.mentions.handleKey(e)) return;
       if (e.key === "Escape") {
         this.draft = null;
         void this.render();
@@ -800,7 +809,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
 
         save.onclick = submit;
         cancel.onclick = () => void this.render();
+        this.mentions.attach(input);
         input.onkeydown = (e) => {
+          if (this.mentions.handleKey(e)) return;
           if (e.key === "Escape") {
             e.preventDefault();
             void this.render();
@@ -887,7 +898,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
           rows: "2",
         },
       });
+      this.mentions.attach(reply);
       reply.onkeydown = (e) => {
+        if (this.mentions.handleKey(e)) return;
         if (this.shouldSubmit(e)) {
           e.preventDefault();
           const text = reply.value.trim();
