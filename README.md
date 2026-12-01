@@ -191,6 +191,10 @@ The real sanitizer cannot run under the test harness (Node/Vitest has no Obsidia
 
 If Tandem Comments is useful to you, a [⭐ on GitHub](https://github.com/leonpawelzik/obsidian-tandem-comments) helps other people find it. Bug reports and ideas are welcome as [issues](https://github.com/leonpawelzik/obsidian-tandem-comments/issues).
 
+## Contributing
+
+Bug reports and fixes are welcome. For new features, please open an issue first. See [CONTRIBUTING.md](https://github.com/leonpawelzik/obsidian-tandem-comments/blob/main/CONTRIBUTING.md).
+
 ## License
 
 [MIT](https://github.com/leonpawelzik/obsidian-tandem-comments/blob/main/LICENSE)
