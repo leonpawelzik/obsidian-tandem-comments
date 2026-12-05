@@ -34,6 +34,18 @@ describe("sidebar preferences", () => {
     expect(shouldSubmitComment(key({ ctrlKey: true }), "mod-enter")).toBe(true);
   });
 
+  it("never submits on plain Enter on mobile, so Enter can insert a line break", () => {
+    expect(shouldSubmitComment(key(), "enter", true)).toBe(false);
+    expect(shouldSubmitComment(key(), "mod-enter", true)).toBe(false);
+    expect(shouldSubmitComment(key({ shiftKey: true }), "enter", true)).toBe(false);
+  });
+
+  it("still submits with Cmd/Ctrl+Enter on mobile for hardware keyboards", () => {
+    expect(shouldSubmitComment(key({ metaKey: true }), "enter", true)).toBe(true);
+    expect(shouldSubmitComment(key({ ctrlKey: true }), "enter", true)).toBe(true);
+    expect(shouldSubmitComment(key({ metaKey: true }), "mod-enter", true)).toBe(true);
+  });
+
   it("sorts by document position or activity without mutating the input", () => {
     const old = comment("old", 20, "2026-08-10T10:00:00Z");
     const recent = comment("recent", 5, "2026-08-11T10:00:00Z");

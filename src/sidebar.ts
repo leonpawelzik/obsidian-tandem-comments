@@ -8,6 +8,7 @@ import {
   MarkdownRenderer,
   Menu,
   Notice,
+  Platform,
   setIcon,
   setTooltip,
   type TAbstractFile,
@@ -428,8 +429,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
     const input = card.createEl("textarea", {
       cls: "tc-input",
       attr: {
-        placeholder:
-          this.plugin.settings.submitShortcut === "enter"
+        placeholder: Platform.isMobile
+          ? "Comment…"
+          : this.plugin.settings.submitShortcut === "enter"
             ? "Comment… (Enter = save, Esc = cancel)"
             : "Comment… (Cmd/Ctrl+Enter = save, Esc = cancel)",
         rows: "3",
@@ -437,34 +439,47 @@ export class CommentSidebar extends ItemView implements HoverParent {
     });
     window.setTimeout(() => input.focus(), 0);
     this.mentions.attach(input);
+    const cancel = (): void => {
+      this.draft = null;
+      void this.render();
+    };
+    const submit = (): void => {
+      const text = input.value.trim();
+      if (!text) return;
+      void this.plugin
+        .updateDoc(file, (d) => {
+          addComment(
+            d.comments,
+            generateId(d.comments),
+            draft.anchor,
+            this.plugin.currentAuthor(),
+            this.plugin.nowTs(),
+            text
+          );
+        })
+        .then((ok) => {
+          if (ok) {
+            this.draft = null;
+            void this.render();
+          }
+        });
+    };
     input.onkeydown = (e) => {
       if (this.mentions.handleKey(e)) return;
       if (e.key === "Escape") {
-        this.draft = null;
-        void this.render();
+        cancel();
       } else if (this.shouldSubmit(e)) {
         e.preventDefault();
-        const text = input.value.trim();
-        if (!text) return;
-        void this.plugin
-          .updateDoc(file, (d) => {
-            addComment(
-              d.comments,
-              generateId(d.comments),
-              draft.anchor,
-              this.plugin.currentAuthor(),
-              this.plugin.nowTs(),
-              text
-            );
-          })
-          .then((ok) => {
-            if (ok) {
-              this.draft = null;
-              void this.render();
-            }
-          });
+        submit();
       }
     };
+    // Enter inserts a line break on mobile and there is no Esc key, so
+    // saving and cancelling need buttons there.
+    if (Platform.isMobile) {
+      const actions = card.createDiv({ cls: "tc-actions" });
+      actions.createEl("button", { text: "Comment", cls: "mod-cta" }).onclick = submit;
+      actions.createEl("button", { text: "Cancel" }).onclick = cancel;
+    }
   }
 
   private renderSuggestionDraft(card: HTMLElement, file: TFile, draft: Draft): void {
@@ -891,32 +906,41 @@ export class CommentSidebar extends ItemView implements HoverParent {
       const reply = card.createEl("textarea", {
         cls: "tc-input",
         attr: {
-          placeholder:
-            this.plugin.settings.submitShortcut === "enter"
+          placeholder: Platform.isMobile
+            ? "Reply…"
+            : this.plugin.settings.submitShortcut === "enter"
               ? "Reply… (Enter = send)"
               : "Reply… (Cmd/Ctrl+Enter = send)",
           rows: "2",
         },
       });
       this.mentions.attach(reply);
+      const sendReply = (): void => {
+        const text = reply.value.trim();
+        if (!text) return;
+        reply.value = "";
+        void this.plugin.updateDoc(file, (d) =>
+          addReply(d.comments, r.id, this.plugin.currentAuthor(), this.plugin.nowTs(), text)
+        );
+      };
       reply.onkeydown = (e) => {
         if (this.mentions.handleKey(e)) return;
         if (this.shouldSubmit(e)) {
           e.preventDefault();
-          const text = reply.value.trim();
-          if (!text) return;
-          reply.value = "";
-          void this.plugin.updateDoc(file, (d) =>
-            addReply(d.comments, r.id, this.plugin.currentAuthor(), this.plugin.nowTs(), text)
-          );
+          sendReply();
         }
       };
+      // Enter inserts a line break on mobile, so sending needs a button there.
+      if (Platform.isMobile) {
+        const replyActions = card.createDiv({ cls: "tc-actions" });
+        replyActions.createEl("button", { text: "Reply", cls: "mod-cta" }).onclick = sendReply;
+      }
     }
     return card;
   }
 
   private shouldSubmit(event: KeyboardEvent): boolean {
-    return shouldSubmitComment(event, this.plugin.settings.submitShortcut);
+    return shouldSubmitComment(event, this.plugin.settings.submitShortcut, Platform.isMobile);
   }
 
   /**

@@ -8,9 +8,18 @@ interface SubmitKeyEvent {
   ctrlKey: boolean;
 }
 
-export function shouldSubmitComment(event: SubmitKeyEvent, shortcut: SubmitShortcut): boolean {
+/**
+ * Touch keyboards have no Shift+Enter, so on mobile plain Enter always inserts
+ * a line break and submitting happens through a button. Cmd/Ctrl+Enter still
+ * submits there for hardware keyboards.
+ */
+export function shouldSubmitComment(
+  event: SubmitKeyEvent,
+  shortcut: SubmitShortcut,
+  isMobile = false
+): boolean {
   if (event.key !== "Enter") return false;
-  return shortcut === "enter"
+  return shortcut === "enter" && !isMobile
     ? !event.shiftKey && !event.metaKey && !event.ctrlKey
     : event.metaKey || event.ctrlKey;
 }
