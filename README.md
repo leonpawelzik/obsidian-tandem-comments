@@ -67,6 +67,7 @@ To comment on the whole note, run **Add comment** without a selection, or use th
 
 - **Reply** in the box under each thread. Send with Cmd/Ctrl+Enter or Enter, depending on your settings
 - **Edit** an entry by double-clicking it, or focus it and press Enter or F2. Save with Cmd/Ctrl+Enter, cancel with Escape. The original author and timestamp are kept
+- **On mobile**, Enter always starts a new line. Save, send and cancel with the buttons under the input
 - **Resolve** with the checkmark next to the first entry of a thread
 - **Copy or delete** from the ⋯ menu on each entry. Deleting a reply keeps the rest of the thread; deleting the first entry removes the whole comment
 - **Jump to the passage** by clicking the quote at the top of a card
