@@ -19,8 +19,10 @@ import { resolveAuthorColor, type AuthorColorOverrides } from "./author-color";
 import { confirmAction } from "./confirm-action";
 import { formatComment, formatTs } from "./export";
 import type CommentsPlugin from "./main";
-import { MentionSuggest } from "./mention-suggest";
-import { parseMentionNames } from "./mentions";
+import { InputSuggest } from "./input-suggest";
+import { linkSource } from "./links";
+import { mentionSource, parseMentionNames } from "./mentions";
+import { obsidianLinks } from "./obsidian-links";
 import { shouldSubmitComment, sortSidebarComments } from "./sidebar-preferences";
 import { formatSidebarTimestamp } from "./timestamp";
 import {
@@ -121,13 +123,13 @@ export class CommentSidebar extends ItemView implements HoverParent {
   private cardContext = "";
   private renderedFile: TFile | null = null;
   private picked: TFile | null = null;
-  private mentions = new MentionSuggest(() => parseMentionNames(this.plugin.settings.mentionNames));
+  private suggest: InputSuggest;
 
   async onClose(): Promise<void> {
     this.closed = true;
     this.renderVersion++;
     this.clearCards();
-    this.mentions.close();
+    this.suggest.close();
   }
 
   private clearCards(): void {
@@ -153,6 +155,11 @@ export class CommentSidebar extends ItemView implements HoverParent {
   constructor(leaf: WorkspaceLeaf, private plugin: CommentsPlugin) {
     super(leaf);
     this.showResolved = plugin.settings.showResolvedByDefault;
+    // Links first: "[[Note @" is still a link.
+    this.suggest = new InputSuggest([
+      linkSource(obsidianLinks(plugin.app)),
+      mentionSource(() => parseMentionNames(this.plugin.settings.mentionNames)),
+    ]);
   }
 
   getViewType(): string {
@@ -304,7 +311,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
       while (cursor) { const next = cursor.nextSibling; live.removeChild(cursor); cursor = next; }
       live.scrollTop = prevScroll;
       this.focusExisting();
-      this.mentions.closeIfDetached();
+      this.suggest.closeIfDetached();
     };
     if (!doc || !file) {
       this.clearCards();
@@ -438,7 +445,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
       },
     });
     window.setTimeout(() => input.focus(), 0);
-    this.mentions.attach(input);
+    this.suggest.attach(input, file.path);
     const cancel = (): void => {
       this.draft = null;
       void this.render();
@@ -465,7 +472,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
         });
     };
     input.onkeydown = (e) => {
-      if (this.mentions.handleKey(e)) return;
+      if (this.suggest.handleKey(e)) return;
       if (e.key === "Escape") {
         cancel();
       } else if (this.shouldSubmit(e)) {
@@ -543,9 +550,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
         submit();
       }
     };
-    this.mentions.attach(note);
+    this.suggest.attach(note, file.path);
     note.onkeydown = (e) => {
-      if (this.mentions.handleKey(e)) return;
+      if (this.suggest.handleKey(e)) return;
       if (e.key === "Escape") {
         this.draft = null;
         void this.render();
@@ -824,9 +831,9 @@ export class CommentSidebar extends ItemView implements HoverParent {
 
         save.onclick = submit;
         cancel.onclick = () => void this.render();
-        this.mentions.attach(input);
+        this.suggest.attach(input, file.path);
         input.onkeydown = (e) => {
-          if (this.mentions.handleKey(e)) return;
+          if (this.suggest.handleKey(e)) return;
           if (e.key === "Escape") {
             e.preventDefault();
             void this.render();
@@ -914,7 +921,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
           rows: "2",
         },
       });
-      this.mentions.attach(reply);
+      this.suggest.attach(reply, file.path);
       const sendReply = (): void => {
         const text = reply.value.trim();
         if (!text) return;
@@ -924,7 +931,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
         );
       };
       reply.onkeydown = (e) => {
-        if (this.mentions.handleKey(e)) return;
+        if (this.suggest.handleKey(e)) return;
         if (this.shouldSubmit(e)) {
           e.preventDefault();
           sendReply();

@@ -417,7 +417,7 @@
   display: none;
 }
 
-.tc-mention-suggest {
+.tc-input-suggest {
   position: fixed;
   z-index: var(--layer-menu);
   max-height: 240px;

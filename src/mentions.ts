@@ -1,3 +1,8 @@
+import type { SuggestSource } from "./input-suggest";
+
+/** Longest list shown at once. Typing narrows it, so a long name list stays cheap to render. */
+const MAX_SUGGESTIONS = 50;
+
 export interface MentionName {
   name: string;
   label: string;
@@ -74,4 +79,19 @@ export function insertMention(
   const mention = `@${name}`;
   const next = text.slice(0, start) + mention + (after.startsWith(" ") ? "" : " ") + after;
   return { text: next, caret: start + mention.length + 1 };
+}
+
+/** Completes "@name" from the names in the settings. */
+export function mentionSource(names: () => MentionName[]): SuggestSource {
+  return {
+    suggest: (text, caret) => {
+      const query = findMentionQuery(text, caret);
+      if (!query) return null;
+      return filterMentions(names(), query.query).slice(0, MAX_SUGGESTIONS).map(({ name, label }) => ({
+        title: label,
+        detail: label === name ? undefined : `@${name}`,
+        apply: (current, at) => insertMention(current, query.start, at, name),
+      }));
+    },
+  };
 }
