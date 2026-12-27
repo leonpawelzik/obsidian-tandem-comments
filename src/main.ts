@@ -315,6 +315,7 @@ export default class CommentsPlugin extends Plugin {
 
   /** Alle Mutationen laufen hierdurch: read → parse → mutate → serialize → write. */
   async updateDoc(file: TFile, mutate: (doc: ParsedDoc) => void): Promise<boolean> {
+    await this.saveOpenEditors(file);
     const raw = await this.app.vault.read(file);
     const doc = parseDocument(raw);
     if (doc.error) {
@@ -325,6 +326,18 @@ export default class CommentsPlugin extends Plugin {
     const out = serializeDocument(doc, this.settings.schemaHint);
     if (out !== raw) await this.app.vault.modify(file, out);
     return true;
+  }
+
+  /**
+   * Obsidian speichert erst etwa 2 s nach dem letzten Tippen. Eine Änderung auf
+   * Basis des älteren Stands führt es per Textabgleich mit dem Editor zusammen
+   * und kann dabei den Block zerreißen (Issue #59). Ohne offene Änderungen
+   * schreibt save() nichts.
+   */
+  private async saveOpenEditors(file: TFile): Promise<void> {
+    for (const { view } of this.app.workspace.getLeavesOfType("markdown")) {
+      if (view instanceof MarkdownView && view.file?.path === file.path) await view.save();
+    }
   }
 
   /** Exportiert alle Kommentare der Datei als Notiz und überschreibt sie bei erneutem Export. */
