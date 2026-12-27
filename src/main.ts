@@ -137,7 +137,10 @@ export default class CommentsPlugin extends Plugin {
       })
     );
     this.registerEvent(
-      this.app.workspace.on("editor-menu", (menu, editor) => {
+      this.app.workspace.on("editor-menu", (menu, menuEditor, info) => {
+        // In einer Tabellenzelle ist das nur der kleine Editor der Zelle, dessen
+        // Offsets bei 0 beginnen. Der Editor der Notiz hat dieselbe Auswahl.
+        const editor = info.editor ?? menuEditor;
         if (!editor.somethingSelected()) return;
         menu.addItem((item) =>
           item
