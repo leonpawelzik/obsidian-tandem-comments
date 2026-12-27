@@ -1,28 +1,46 @@
-import {
-  filterMentions,
-  findMentionQuery,
-  insertMention,
-  type MentionName,
-  type MentionQuery,
-} from "./mentions";
+export interface InputSuggestion {
+  title: string;
+  /** Second line, such as the folder of a note. */
+  detail?: string;
+  /** Puts the suggestion into the text and returns where the caret goes. */
+  apply: (text: string, caret: number) => { text: string; caret: number };
+}
 
-/** Longest list shown at once. Typing narrows it, so a long name list stays cheap to render. */
-const MAX_SUGGESTIONS = 50;
+/** Something that can be completed while typing, such as "@name" or "[[link]]". */
+export interface SuggestSource {
+  /** Null when the caret is not at something this source completes. The path is the commented note. */
+  suggest: (text: string, caret: number, path: string) => InputSuggestion[] | null;
+  /** Called once the source is no longer needed, to drop anything it cached. */
+  reset?: () => void;
+}
 
-/** @-mention list for comment textareas, built on Obsidian's suggestion classes. */
-export class MentionSuggest {
+/** The list goes under the input, above it if it only fits there, else shortened to the larger side. */
+export function placeList(
+  input: { top: number; bottom: number },
+  height: number,
+  view: { top: number; bottom: number }
+): { top: number; maxHeight: number | null } {
+  const below = Math.max(0, view.bottom - input.bottom);
+  const above = Math.max(0, input.top - view.top);
+  if (height <= below) return { top: input.bottom, maxHeight: null };
+  if (height <= above) return { top: input.top - height, maxHeight: null };
+  return above > below ? { top: view.top, maxHeight: above } : { top: input.bottom, maxHeight: below };
+}
+
+/** Suggestion list for comment textareas, built on Obsidian's suggestion classes. */
+export class InputSuggest {
   private input: HTMLTextAreaElement | null = null;
   private containerEl: HTMLElement | null = null;
-  private query: MentionQuery | null = null;
-  private items: MentionName[] = [];
+  private items: InputSuggestion[] = [];
   private selected = 0;
   private pressing = false;
   private stopFollowing: (() => void) | null = null;
 
-  constructor(private names: () => MentionName[]) {}
+  /** The first source that recognizes the text at the caret provides the list. */
+  constructor(private sources: SuggestSource[]) {}
 
-  attach(input: HTMLTextAreaElement): void {
-    const update = (): void => this.update(input);
+  attach(input: HTMLTextAreaElement, path: string): void {
+    const update = (): void => this.update(input, path);
     input.addEventListener("input", update);
     input.addEventListener("click", update);
     input.addEventListener("keyup", (e) => {
@@ -31,9 +49,9 @@ export class MentionSuggest {
     input.addEventListener("blur", () => {
       // Wait a tick so a tap on the list can pick an item before blur closes the list.
       window.setTimeout(() => {
-        if (!this.pressing && this.input === input && input.ownerDocument.activeElement !== input) {
-          this.close();
-        }
+        if (this.pressing || input.ownerDocument.activeElement === input) return;
+        if (this.input === input) this.close();
+        if (!this.input) this.resetSources();
       }, 0);
     });
   }
@@ -66,7 +84,6 @@ export class MentionSuggest {
     this.containerEl?.remove();
     this.containerEl = null;
     this.input = null;
-    this.query = null;
     this.pressing = false;
   }
 
@@ -74,17 +91,30 @@ export class MentionSuggest {
     if (this.input && !this.input.isConnected) this.close();
   }
 
-  private update(input: HTMLTextAreaElement): void {
+  private resetSources(except?: SuggestSource): void {
+    for (const source of this.sources) if (source !== except) source.reset?.();
+  }
+
+  private update(input: HTMLTextAreaElement, path: string): void {
     const caret = input.selectionStart;
-    const query = caret === input.selectionEnd ? findMentionQuery(input.value, caret) : null;
-    const items = query ? filterMentions(this.names(), query.query).slice(0, MAX_SUGGESTIONS) : [];
-    if (!query || !items.length) {
+    let items: InputSuggestion[] | null = null;
+    let active: SuggestSource | undefined;
+    if (caret === input.selectionEnd) {
+      for (const source of this.sources) {
+        items = source.suggest(input.value, caret, path);
+        if (items) {
+          active = source;
+          break;
+        }
+      }
+    }
+    this.resetSources(active);
+    if (!items?.length) {
       if (this.input === input) this.close();
       return;
     }
     if (this.input !== input) this.close();
     this.input = input;
-    this.query = query;
     this.items = items;
     this.selected = 0;
     this.render();
@@ -95,12 +125,12 @@ export class MentionSuggest {
     if (!input) return;
     const doc = input.ownerDocument;
     this.containerEl?.remove();
-    const container = doc.body.createDiv({ cls: "suggestion-container tc-mention-suggest" });
+    const container = doc.body.createDiv({ cls: "suggestion-container tc-input-suggest" });
     const list = container.createDiv({ cls: "suggestion", attr: { role: "listbox" } });
     this.items.forEach((item, index) => {
       const el = list.createDiv({ cls: "suggestion-item", attr: { role: "option" } });
-      el.createDiv({ text: item.label, cls: "suggestion-content" });
-      if (item.label !== item.name) el.createDiv({ text: `@${item.name}`, cls: "suggestion-note" });
+      el.createDiv({ text: item.title, cls: "suggestion-content" });
+      if (item.detail) el.createDiv({ text: item.detail, cls: "suggestion-note" });
       // Cancel both pointerdown and mousedown so the textarea keeps focus on touch devices too.
       const hold = (e: Event): void => {
         e.preventDefault();
@@ -131,7 +161,7 @@ export class MentionSuggest {
     this.follow(input, container);
   }
 
-  /** Keeps the list on its textarea while the sidebar scrolls or the window resizes. */
+  /** Keeps the list on its textarea while the sidebar scrolls, the window resizes or the keyboard moves. */
   private follow(input: HTMLTextAreaElement, container: HTMLElement): void {
     this.stopFollowing?.();
     const doc = input.ownerDocument;
@@ -148,19 +178,32 @@ export class MentionSuggest {
     // Scroll events do not bubble, so listen in the capture phase.
     doc.addEventListener("scroll", reposition, true);
     win.addEventListener("resize", reposition);
+    // The on-screen keyboard fires no resize. Obsidian reports its height as a style on <html>.
+    const keyboard = new MutationObserver(() => this.position(input, container));
+    keyboard.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] });
     this.stopFollowing = () => {
+      keyboard.disconnect();
       doc.removeEventListener("scroll", reposition, true);
       win.removeEventListener("resize", reposition);
     };
   }
 
   private position(input: HTMLTextAreaElement, container: HTMLElement): void {
+    const doc = input.ownerDocument;
+    const win = doc.defaultView ?? window;
     const rect = input.getBoundingClientRect();
-    const win = input.ownerDocument.defaultView ?? window;
+    // On mobile the keyboard lies over the page, so the window height alone includes covered space.
+    const keyboard = parseFloat(win.getComputedStyle(doc.documentElement).getPropertyValue("--keyboard-height")) || 0;
+    const view = {
+      top: Math.max(0, input.closest(".tc-sidebar")?.getBoundingClientRect().top ?? 0),
+      bottom: win.innerHeight - keyboard,
+    };
     container.style.left = `${rect.left}px`;
     container.style.minWidth = `${Math.min(rect.width, 240)}px`;
-    const below = rect.bottom + container.offsetHeight <= win.innerHeight;
-    container.style.top = below ? `${rect.bottom}px` : `${Math.max(0, rect.top - container.offsetHeight)}px`;
+    container.style.maxHeight = "";
+    const place = placeList(rect, container.offsetHeight, view);
+    container.style.top = `${place.top}px`;
+    if (place.maxHeight !== null) container.style.maxHeight = `${place.maxHeight}px`;
   }
 
   private select(index: number): void {
@@ -172,11 +215,11 @@ export class MentionSuggest {
 
   private choose(index: number): void {
     const input = this.input;
-    const query = this.query;
     const item = this.items[index];
     this.close();
-    if (!input || !query || !item) return;
-    const result = insertMention(input.value, query.start, input.selectionStart, item.name);
+    if (!input || !item) return;
+    const result = item.apply(input.value, input.selectionStart);
+    this.resetSources();
     input.value = result.text;
     input.focus();
     input.setSelectionRange(result.caret, result.caret);

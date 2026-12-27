@@ -13,7 +13,7 @@ Quote-anchored comments and edit suggestions for [Obsidian](https://obsidian.md)
 
 - **Comment on any selection** via command palette, hotkey, right-click menu, or the mobile toolbar
 - **Suggest edits:** propose a replacement for selected text, then accept or decline it from the sidebar. Accepting is a single undoable edit
-- **Markdown in comments:** bold, italics, lists, paragraphs, and links render in the sidebar. Internal `[[wikilinks]]` open the target note, Cmd/Ctrl-click or middle-click opens it in a new pane, and hovering shows Obsidian's Page Preview
+- **Markdown in comments:** bold, italics, lists, paragraphs, and links render in the sidebar. Internal `[[wikilinks]]` open the target note, Cmd/Ctrl-click or middle-click opens it in a new pane, and hovering shows Obsidian's Page Preview. Typing `[[` suggests notes, aliases and headings
 - **Full thread control:** reply, edit any entry inline, delete a single reply without losing the thread, resolve, reopen, and re-anchor orphaned comments
 - **Per-author colors:** stable, readable author colors in light and dark themes, with optional per-author overrides and contrast warnings
 - **Automatic author name:** comments are signed with your OS account name, with a per-device override for shared vaults
@@ -163,6 +163,10 @@ Settings are grouped into four sections and apply live:
 - **Review workflow:** remove or keep resolved threads, show resolved by default, sidebar order (document position, newest or oldest activity), submit shortcut (Enter or Cmd/Ctrl+Enter), mention names, timestamp style (full, compact, relative, or hidden), confirmation before destructive actions
 - **Copy & export:** include the quote when copying, export scope (all threads, or open and orphaned only), export note name (`{{filename}}`, `{{date}}`), export folder
 - **Advanced & integrations:** Reading View pill, schema hints in the comment block, skill export for Claude Code and Codex
+
+### Link suggestions
+
+Typing `[[` in a comment, reply, edit or suggestion explanation opens a list of files and aliases, most recently changed first. Type `#` after a note's name to pick one of its headings, or `[[#` for a heading of the commented note. The list works like the one for mentions, and the inserted link follows Obsidian's **New link format** setting. Links to blocks (`#^`) are not suggested, but still work when typed.
 
 ### Mentions
 

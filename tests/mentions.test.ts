@@ -4,6 +4,7 @@ import {
   findMentionQuery,
   ignoredMentionNames,
   insertMention,
+  mentionSource,
   normalizeMentionNames,
   parseMentionNames,
 } from "../src/mentions";
@@ -101,5 +102,19 @@ describe("insertMention", () => {
 
   it("works with an empty query before a newline", () => {
     expect(insertMention("@\nnext", 0, 1, "sam")).toEqual({ text: "@sam \nnext", caret: 5 });
+  });
+});
+
+describe("mention source", () => {
+  const source = mentionSource(() => parseMentionNames("sam|Sam R, alex"));
+
+  it("offers matching names and writes the chosen one", () => {
+    const items = source.suggest("hi @", 4, "Note.md")!;
+    expect(items.map((i) => [i.title, i.detail])).toEqual([["Sam R", "@sam"], ["alex", undefined]]);
+    expect(items[0].apply("hi @", 4)).toEqual({ text: "hi @sam ", caret: 8 });
+  });
+
+  it("is not responsible for text without an @", () => {
+    expect(source.suggest("hi", 2, "Note.md")).toBeNull();
   });
 });
