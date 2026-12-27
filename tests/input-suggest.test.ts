@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { placeList } from "../src/input-suggest";
+import { describe, expect, it, vi } from "vitest";
+import { InputSuggest, placeList } from "../src/input-suggest";
 
 describe("placeList", () => {
   const view = { top: 60, bottom: 578 };
@@ -21,4 +21,22 @@ describe("placeList", () => {
   it("never returns a negative height for an input outside the visible area", () => {
     expect(placeList({ top: 20, bottom: 700 }, 240, view)).toEqual({ top: 700, maxHeight: 0 });
   });
+
+  it("stays visible even when the keyboard completely covers the input", () => {
+    expect(placeList({ top: 650, bottom: 700 }, 240, view)).toEqual({ top: 338, maxHeight: null });
+    expect(placeList({ top: 650, bottom: 700 }, 600, view)).toEqual({ top: 60, maxHeight: 518 });
+  });
+});
+
+it("keeps the index while typing and drops it on Escape", () => {
+  const reset = vi.fn();
+  const list = new InputSuggest([{ suggest: () => [{ title: "Note", apply: vi.fn() }], reset }]);
+  const input = new EventTarget();
+  Object.assign(list, { render: () => Object.assign(list, { containerEl: { remove: vi.fn() } }) });
+  list.attach(input as HTMLTextAreaElement, "Note.md");
+  input.dispatchEvent(new Event("input"));
+  input.dispatchEvent(new Event("input"));
+  expect(reset).not.toHaveBeenCalled();
+  expect(list.handleKey({ target: input, key: "Escape", preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent)).toBe(true);
+  expect(reset).toHaveBeenCalledOnce();
 });

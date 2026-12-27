@@ -12,6 +12,8 @@ export interface LinkQuery {
   path: string;
   /** Text after the last "#", or null while the note itself is being typed. */
   heading: string | null;
+  /** Headings already specified before the one being completed. */
+  parents?: string[];
 }
 
 /** Finds the unclosed "[[query" that ends at the caret. Labels and block links get no suggestions. */
@@ -19,16 +21,21 @@ export function findLinkQuery(text: string, caret: number): LinkQuery | null {
   const match = /\[\[([^[\]\n|^]*)$/.exec(text.slice(0, caret));
   if (!match) return null;
   const [path, ...headings] = match[1].split("#");
-  return { start: caret - match[0].length, path, heading: headings.pop() ?? null };
+  const heading = headings.pop() ?? null;
+  return { start: caret - match[0].length, path, heading, ...(headings.length ? { parents: headings } : {}) };
 }
 
 /** Replaces the link that opens at start and puts the caret behind its closing brackets. */
 export function insertLink(text: string, start: number, caret: number, link: string): { text: string; caret: number } {
   const rest = text.slice(caret);
-  // Inside a link that is already closed, replace the rest of that link too.
-  const closed = /^[^[\]\n]*\]\]/.exec(rest)?.[0].length ?? 0;
-  const before = `${text.slice(0, start)}[[${link}]]`;
-  return { text: before + rest.slice(closed), caret: before.length };
+  // Only replace the part being completed. Keep later headings and a hand-written label.
+  const closed = /^([^[\]\n]*)\]\]/.exec(rest);
+  const tail = closed?.[1] ?? "";
+  const target = link.split("|", 1)[0];
+  const label = /\|.*$/.exec(tail)?.[0] ?? link.slice(target.length);
+  const section = /#[^|]*/.exec(tail.split("|", 1)[0])?.[0] ?? "";
+  const before = `${text.slice(0, start)}[[${target}${section}${label}]]`;
+  return { text: before + rest.slice(closed?.[0].length ?? 0), caret: before.length };
 }
 
 export interface LinkSuggestion {
@@ -73,7 +80,7 @@ export class LinkIndex<File> {
   suggest(query: LinkQuery, source: string): LinkSuggestion[] {
     return query.heading === null
       ? this.suggestFiles(query.path.trim(), source)
-      : this.suggestHeadings(query.path.trim(), query.heading.trim(), source);
+      : this.suggestHeadings(query.path.trim(), query.heading.trim(), source, query.parents);
   }
 
   private suggestFiles(query: string, source: string): LinkSuggestion[] {
@@ -95,19 +102,44 @@ export class LinkIndex<File> {
     }));
   }
 
-  private suggestHeadings(path: string, query: string, source: string): LinkSuggestion[] {
+  private suggestHeadings(path: string, query: string, source: string, parents: string[] = []): LinkSuggestion[] {
     const file = this.vault.resolve(path, source);
     if (!file) return [];
-    let headings = this.vault.headings(file);
+    // Collect ancestors in document order, before fuzzy ranking changes that order.
+    const stack: { name: string; level: number }[] = [];
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    let headings = this.vault.headings(file).map((h) => {
+      while (stack.length && stack[stack.length - 1].level >= h.level) stack.pop();
+      const name = this.vault.headingText(h.heading);
+      const key = name.toLowerCase();
+      if (seen.has(key)) duplicates.add(key);
+      seen.add(key);
+      const ancestors = stack.map((a) => a.name);
+      stack.push({ name, level: h.level });
+      return { ...h, name, key, ancestors };
+    });
+    if (parents.length) {
+      headings = headings.filter(({ ancestors }) => {
+        let next = 0;
+        for (const ancestor of ancestors) {
+          if (ancestor.toLowerCase() === parents[next]?.trim().toLowerCase()) next++;
+        }
+        return next === parents.length;
+      });
+    }
     if (query) {
       const search = this.vault.search(query);
       headings = rank(headings, (h) => search(h.heading)?.score ?? null);
     }
-    return headings.slice(0, MAX_SUGGESTIONS).map((h) => ({
-      title: h.heading,
-      detail: `H${h.level}`,
-      link: () => `${path ? this.vault.linktext(file, source) : ""}#${this.vault.headingText(h.heading)}`,
-    }));
+    return headings.slice(0, MAX_SUGGESTIONS).map((h) => {
+      const prefix = parents.length || duplicates.has(h.key) ? h.ancestors : [];
+      return {
+        title: h.heading,
+        detail: [`H${h.level}`, ...prefix].join(" › "),
+        link: () => [path ? this.vault.linktext(file, source) : "", ...prefix, h.name].join("#"),
+      };
+    });
   }
 
   /** Every file and alias, most recently changed first. */

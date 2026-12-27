@@ -16,6 +16,7 @@ vi.mock("obsidian", () => {
   };
 });
 import CommentsPlugin from "../src/main";
+import { CommentSidebar } from "../src/sidebar";
 import { addComment, makeAnchor, parseDocument, serializeDocument } from "../src/store";
 import type { CommentMap, ParsedDoc } from "../src/types";
 
@@ -41,8 +42,47 @@ function setup(open: { path: string; text: string }[]) {
     workspace: { getLeavesOfType: () => views.map((view) => ({ view })) },
   } as never, {} as never);
   const comment = (doc: ParsedDoc) => addComment(doc.comments, "new", makeAnchor(doc.prose, 0, 5), "Leon", TS, "New comment");
-  return { disk, add: () => plugin.updateDoc(files.note as never, comment) };
+  return { disk, plugin, file: files.note, add: () => plugin.updateDoc(files.note as never, comment) };
 }
+
+describe("reply drafts during a save", () => {
+  function replyHarness(text: string) {
+    const { plugin, file, disk } = setup([{ path: "Note.md", text }]);
+    Object.assign(plugin, { currentAuthor: () => "Leon" });
+    const sidebar = new CommentSidebar({} as never, plugin);
+    const render = vi.fn();
+    Object.assign(sidebar, { render, hasPendingInput: () => false });
+    const input = { value: "My reply", readOnly: false } as HTMLTextAreaElement;
+    const send = () => sidebar["sendReply"](file as never, "old", input);
+    return { input, send, disk, render, plugin };
+  }
+
+  it("keeps the reply if the thread disappeared in an unsaved edit", async () => {
+    const h = replyHarness(NEW);
+    await h.send();
+    expect(h.disk.get("Note.md")).toBe(NEW);
+    expect(h.input).toMatchObject({ value: "My reply", readOnly: false });
+    expect(h.render).not.toHaveBeenCalled();
+  });
+
+  it("keeps the reply on write failure", async () => {
+    const h = replyHarness(commented(OLD));
+    vi.spyOn(h.plugin.app.vault, "modify").mockRejectedValue(new Error("disk full"));
+    await h.send();
+    expect(h.input).toMatchObject({ value: "My reply", readOnly: false });
+    expect(h.render).not.toHaveBeenCalled();
+  });
+
+  it("clears the draft only after saving, and ignores repeated submits", async () => {
+    const h = replyHarness(commented(OLD));
+    const saving = h.send();
+    expect(h.input).toMatchObject({ value: "My reply", readOnly: true });
+    await Promise.all([saving, h.send()]);
+    expect(h.input).toMatchObject({ value: "", readOnly: false });
+    expect(h.render).toHaveBeenCalledOnce();
+    expect(parseDocument(h.disk.get("Note.md")!).comments.old.thread.map(e => e.text)).toEqual(["Old comment", "My reply"]);
+  });
+});
 
 describe("changing comments while the note has unsaved edits", () => {
   it("builds on the text in the editor, not on the older text on disk", async () => {

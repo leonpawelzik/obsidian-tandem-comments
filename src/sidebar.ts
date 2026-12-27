@@ -922,14 +922,7 @@ export class CommentSidebar extends ItemView implements HoverParent {
         },
       });
       this.suggest.attach(reply, file.path);
-      const sendReply = (): void => {
-        const text = reply.value.trim();
-        if (!text) return;
-        reply.value = "";
-        void this.plugin.updateDoc(file, (d) =>
-          addReply(d.comments, r.id, this.plugin.currentAuthor(), this.plugin.nowTs(), text)
-        );
-      };
+      const sendReply = (): void => void this.sendReply(file, r.id, reply);
       reply.onkeydown = (e) => {
         if (this.suggest.handleKey(e)) return;
         if (this.shouldSubmit(e)) {
@@ -944,6 +937,27 @@ export class CommentSidebar extends ItemView implements HoverParent {
       }
     }
     return card;
+  }
+
+  private async sendReply(file: TFile, id: string, reply: HTMLTextAreaElement): Promise<void> {
+    const text = reply.value.trim();
+    if (!text || reply.readOnly) return;
+    // Keep the draft in the textarea so a vault modify event cannot discard it while saving.
+    reply.readOnly = true;
+    const missing = new Error("This thread no longer exists. Copy your reply before leaving the note.");
+    try {
+      const saved = await this.plugin.updateDoc(file, (doc) => {
+        if (!doc.comments[id]) throw missing;
+        addReply(doc.comments, id, this.plugin.currentAuthor(), this.plugin.nowTs(), text);
+      });
+      if (!saved) return;
+      reply.value = "";
+      if (!this.hasPendingInput()) void this.render();
+    } catch (error) {
+      new Notice(error === missing ? missing.message : "Could not save your reply. Your draft is still in the reply field.");
+    } finally {
+      reply.readOnly = false;
+    }
   }
 
   private shouldSubmit(event: KeyboardEvent): boolean {

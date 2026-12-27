@@ -20,11 +20,14 @@ export function placeList(
   height: number,
   view: { top: number; bottom: number }
 ): { top: number; maxHeight: number | null } {
-  const below = Math.max(0, view.bottom - input.bottom);
-  const above = Math.max(0, input.top - view.top);
-  if (height <= below) return { top: input.bottom, maxHeight: null };
-  if (height <= above) return { top: input.top - height, maxHeight: null };
-  return above > below ? { top: view.top, maxHeight: above } : { top: input.bottom, maxHeight: below };
+  // The keyboard can cover the entire input before the sidebar scrolls it into view.
+  const bottom = Math.max(view.top, input.bottom);
+  const top = Math.min(view.bottom, input.top);
+  const below = Math.max(0, view.bottom - bottom);
+  const above = Math.max(0, top - view.top);
+  if (height <= below) return { top: bottom, maxHeight: null };
+  if (height <= above) return { top: top - height, maxHeight: null };
+  return above > below ? { top: view.top, maxHeight: above } : { top: bottom, maxHeight: below };
 }
 
 /** Suggestion list for comment textareas, built on Obsidian's suggestion classes. */
@@ -50,8 +53,7 @@ export class InputSuggest {
       // Wait a tick so a tap on the list can pick an item before blur closes the list.
       window.setTimeout(() => {
         if (this.pressing || input.ownerDocument.activeElement === input) return;
-        if (this.input === input) this.close();
-        if (!this.input) this.resetSources();
+        if (!this.input || this.input === input) this.close();
       }, 0);
     });
   }
@@ -79,6 +81,8 @@ export class InputSuggest {
   }
 
   close(): void {
+    this.resetSources();
+    this.items = [];
     this.stopFollowing?.();
     this.stopFollowing = null;
     this.containerEl?.remove();
@@ -96,6 +100,7 @@ export class InputSuggest {
   }
 
   private update(input: HTMLTextAreaElement, path: string): void {
+    if (this.input && this.input !== input) this.close();
     const caret = input.selectionStart;
     let items: InputSuggestion[] | null = null;
     let active: SuggestSource | undefined;
@@ -113,7 +118,6 @@ export class InputSuggest {
       if (this.input === input) this.close();
       return;
     }
-    if (this.input !== input) this.close();
     this.input = input;
     this.items = items;
     this.selected = 0;
@@ -200,7 +204,7 @@ export class InputSuggest {
     };
     container.style.left = `${rect.left}px`;
     container.style.minWidth = `${Math.min(rect.width, 240)}px`;
-    container.style.maxHeight = "";
+    container.style.removeProperty("max-height");
     const place = placeList(rect, container.offsetHeight, view);
     container.style.top = `${place.top}px`;
     if (place.maxHeight !== null) container.style.maxHeight = `${place.maxHeight}px`;
@@ -219,7 +223,6 @@ export class InputSuggest {
     this.close();
     if (!input || !item) return;
     const result = item.apply(input.value, input.selectionStart);
-    this.resetSources();
     input.value = result.text;
     input.focus();
     input.setSelectionRange(result.caret, result.caret);

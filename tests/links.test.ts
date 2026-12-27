@@ -12,7 +12,7 @@ describe("findLinkQuery", () => {
   it("splits off the heading", () => {
     expect(findLinkQuery("[[Note#In tro", 13)).toEqual({ start: 0, path: "Note", heading: "In tro" });
     expect(findLinkQuery("[[#", 3)).toEqual({ start: 0, path: "", heading: "" });
-    expect(findLinkQuery("[[Note#One#Tw", 13)).toEqual({ start: 0, path: "Note", heading: "Tw" });
+    expect(findLinkQuery("[[Note#One#Tw", 13)).toEqual({ start: 0, path: "Note", parents: ["One"], heading: "Tw" });
   });
 
   it("uses the innermost open link and only the text before the caret", () => {
@@ -42,6 +42,13 @@ describe("insertLink", () => {
   it("does not swallow a later link or line", () => {
     expect(insertLink("[[My and [[Other]]", 0, 4, "My note").text).toBe("[[My note]] and [[Other]]");
     expect(insertLink("[[My\nnext]]", 0, 4, "My note").text).toBe("[[My note]]\nnext]]");
+  });
+
+  it("keeps the existing subpath and label when changing the note or heading", () => {
+    const text = "[[Guide#Intro|read this]] end";
+    expect(insertLink(text, 0, 7, "Manual|Docs").text).toBe("[[Manual#Intro|read this]] end");
+    expect(insertLink(text, 0, 13, "Guide#Setup").text).toBe("[[Guide#Setup|read this]] end");
+    expect(insertLink("[[Guide#^id]]", 0, 7, "Manual|Docs").text).toBe("[[Manual#^id|Docs]]");
   });
 });
 
@@ -113,6 +120,18 @@ describe("link suggestions", () => {
     const { links } = index(notes);
     expect(ask(links, "[[zzz")).toEqual([]);
     expect(ask(links, "[[Missing#")).toEqual([]);
+  });
+
+  it("distinguishes repeated subheadings and respects an explicit parent", () => {
+    const { links } = index([{ path: "Guide.md", headings: [
+      { heading: "Start", level: 1 }, { heading: "Detail", level: 2 },
+      { heading: "Next", level: 1 }, { heading: "Detail", level: 3 },
+    ] }]);
+    const both = ask(links, "[[Guide#De");
+    expect(both.map((item) => item.link())).toEqual(["Guide#Start#Detail", "Guide#Next#Detail"]);
+    expect(both[1].detail).toContain("Next");
+    expect(ask(links, "[[Guide#Next#De").map((item) => item.link())).toEqual(["Guide#Next#Detail"]);
+    expect(ask(links, "[[Guide#Other#De")).toEqual([]);
   });
 
   it("list the vault once per open list, and again after it closed", () => {
