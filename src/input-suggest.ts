@@ -14,6 +14,19 @@ export interface SuggestSource {
   reset?: () => void;
 }
 
+/** The list goes under the input, above it if it only fits there, else shortened to the larger side. */
+export function placeList(
+  input: { top: number; bottom: number },
+  height: number,
+  view: { top: number; bottom: number }
+): { top: number; maxHeight: number | null } {
+  const below = Math.max(0, view.bottom - input.bottom);
+  const above = Math.max(0, input.top - view.top);
+  if (height <= below) return { top: input.bottom, maxHeight: null };
+  if (height <= above) return { top: input.top - height, maxHeight: null };
+  return above > below ? { top: view.top, maxHeight: above } : { top: input.bottom, maxHeight: below };
+}
+
 /** Suggestion list for comment textareas, built on Obsidian's suggestion classes. */
 export class InputSuggest {
   private input: HTMLTextAreaElement | null = null;
@@ -148,7 +161,7 @@ export class InputSuggest {
     this.follow(input, container);
   }
 
-  /** Keeps the list on its textarea while the sidebar scrolls or the window resizes. */
+  /** Keeps the list on its textarea while the sidebar scrolls, the window resizes or the keyboard moves. */
   private follow(input: HTMLTextAreaElement, container: HTMLElement): void {
     this.stopFollowing?.();
     const doc = input.ownerDocument;
@@ -165,19 +178,32 @@ export class InputSuggest {
     // Scroll events do not bubble, so listen in the capture phase.
     doc.addEventListener("scroll", reposition, true);
     win.addEventListener("resize", reposition);
+    // The on-screen keyboard fires no resize. Obsidian reports its height as a style on <html>.
+    const keyboard = new MutationObserver(() => this.position(input, container));
+    keyboard.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] });
     this.stopFollowing = () => {
+      keyboard.disconnect();
       doc.removeEventListener("scroll", reposition, true);
       win.removeEventListener("resize", reposition);
     };
   }
 
   private position(input: HTMLTextAreaElement, container: HTMLElement): void {
+    const doc = input.ownerDocument;
+    const win = doc.defaultView ?? window;
     const rect = input.getBoundingClientRect();
-    const win = input.ownerDocument.defaultView ?? window;
+    // On mobile the keyboard lies over the page, so the window height alone includes covered space.
+    const keyboard = parseFloat(win.getComputedStyle(doc.documentElement).getPropertyValue("--keyboard-height")) || 0;
+    const view = {
+      top: Math.max(0, input.closest(".tc-sidebar")?.getBoundingClientRect().top ?? 0),
+      bottom: win.innerHeight - keyboard,
+    };
     container.style.left = `${rect.left}px`;
     container.style.minWidth = `${Math.min(rect.width, 240)}px`;
-    const below = rect.bottom + container.offsetHeight <= win.innerHeight;
-    container.style.top = below ? `${rect.bottom}px` : `${Math.max(0, rect.top - container.offsetHeight)}px`;
+    container.style.maxHeight = "";
+    const place = placeList(rect, container.offsetHeight, view);
+    container.style.top = `${place.top}px`;
+    if (place.maxHeight !== null) container.style.maxHeight = `${place.maxHeight}px`;
   }
 
   private select(index: number): void {
